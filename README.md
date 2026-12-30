@@ -27,7 +27,7 @@
 ## 目录结构
 
 ```text
-antigravity-deepseek-cua/
+computer-control-A/
 ├── plugin.json                     # Antigravity 插件清单
 ├── mcp_config.template.json        # MCP 配置模板（install.ps1 会生成本机绝对路径版 mcp_config.json）
 ├── install.ps1                     # Windows 一键安装脚本（隔离安装依赖 + 构建虚拟屏 + 写入配置）
@@ -58,8 +58,8 @@ antigravity-deepseek-cua/
 ### 安装步骤
 
 ```powershell
-git clone https://github.com/fbi16131/antigravity-deepseek-cua.git
-cd antigravity-deepseek-cua
+git clone https://github.com/fbi16131/computer-control-A.git
+cd computer-control-A
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 

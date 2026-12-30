@@ -4,7 +4,7 @@
   "version": "0.4.0-rc.2",
   "description": "Windows 电脑操控与桌面自动化插件，附带静默后台实时虚拟屏（核心基于 DeepSeek Harness cua-mcp）。",
   "logo": "assets/logo.svg",
-  "repository": "https://github.com/fbi16131/antigravity-deepseek-cua",
+  "repository": "https://github.com/fbi16131/computer-control-A",
   "suggestedPrompts": [
     "用 DeepSeek CUA 检查当前桌面运行了哪些窗口应用",
     "打开 CUA 虚拟屏并预览当前桌面应用窗口",

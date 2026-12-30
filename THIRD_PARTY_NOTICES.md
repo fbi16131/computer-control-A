@@ -1,6 +1,6 @@
 # Third-Party Open-Source Notices
 
-This project (`antigravity-deepseek-cua`) is an independent, unofficial Antigravity plugin wrapper and live-preview companion built on top of the following open-source projects. All upstream copyrights, trademarks, and licenses remain the property of their respective authors.
+This project (`computer-control-A`) is an independent, unofficial Antigravity plugin wrapper and live-preview companion built on top of the following open-source projects. All upstream copyrights, trademarks, and licenses remain the property of their respective authors.
 
 ---
 
