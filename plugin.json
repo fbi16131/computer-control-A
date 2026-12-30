@@ -1,0 +1,13 @@
+{
+  "name": "deepseek-cua",
+  "displayName": "DeepSeek Computer Use (CUA)",
+  "version": "0.4.0-rc.2",
+  "description": "DeepSeek Harness Computer Use MCP plugin for Antigravity: observe and automate native Windows desktop applications via dsh --profile cua-mcp with a silent background live virtual screen.",
+  "logo": "assets/logo.svg",
+  "repository": "https://github.com/fbi16131/antigravity-deepseek-cua",
+  "suggestedPrompts": [
+    "用 DeepSeek CUA 检查当前桌面运行了哪些窗口应用",
+    "打开 CUA 虚拟屏并预览当前桌面应用窗口",
+    "用 DeepSeek CUA 查看当前系统支持哪些桌面自动化能力"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "deepseek-cua-runtime",
+  "private": true,
+  "description": "Isolated @deepseek-ai/dsh runtime for Antigravity deepseek-cua plugin",
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.4.0-rc.2"
+  }
+}

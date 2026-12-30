@@ -1,0 +1,103 @@
+# Antigravity DeepSeek CUA Plugin (`deepseek-cua`)
+
+将 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 官方对外开放的 Computer Use MCP 封装（`packages/computer-use/cua-mcp`）打包为 **Antigravity 本地插件**，并附带 **「CUA 虚拟屏」静默后台实时预览界面**（Antigravity MCP App）与 **Windows 后台防鼠标冲突调优**。
+
+> **独立运行、零侵入**：插件在自身目录内维护完全隔离的 `@deepseek-ai/dsh` CLI 运行时与独立 `DSH_HOME`，**不需要安装或运行 DeepSeek Harness 桌面客户端**，也**不会占用或修改**你本机原有的全局 `dsh` 与 `~/.dsh` 配置。
+
+---
+
+## 核心开源来源说明（Upstream Attribution）
+
+本项目的核心桌面控制能力并非自研，而是基于 **DeepSeek AI** 开源的 **[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)**（MIT License）中专门对外提供的 MCP 封装构建：
+
+| 上游路径 / 包名 | 作用 | 开源协议 |
+| :--- | :--- | :--- |
+| [`packages/computer-use/cua-mcp`](https://github.com/deepseek-ai/deepseek-harness) (`@deepseek-ai/dsh-cua-mcp`) | 官方独立 stdio MCP 服务端 Profile（通过 `dsh --profile cua-mcp` 启动），向外暴露 `cua_get_api_reference`、`cua_run_code`、`cua_reset` 三个工具 | MIT |
+| [`packages/computer-use/cua-windows`](https://github.com/deepseek-ai/deepseek-harness) (`@deepseek-ai/dsh-cua-windows`) | Windows 原生桌面自动化驱动与已签名 `win-x64` 助手（UI Automation、后台窗口消息 `PostMessage`、窗口截图、输入保护 `inputGap`） | MIT |
+| [`packages/computer-use/cua`](https://github.com/deepseek-ai/deepseek-harness) (`@deepseek-ai/dsh-cua`) | Computer Use 统一对象 API、权限控制与 TypeScript REPL 运行时 | MIT |
+| [`apps/cli`](https://github.com/deepseek-ai/deepseek-harness) (`@deepseek-ai/dsh`) | Cordis Profile 启动器（本插件仅用以启动精简 `cua-mcp` 链路，不加载模型适配器、Web UI 或 Electron 客户端） | MIT |
+
+本仓库新增的封装与增强部分：
+1. **Antigravity 插件化封装**：`plugin.json`、`mcp_config.template.json`、`skills/deepseek-cua/SKILL.md`、`rules/AGENTS.md`（桌面与浏览器工具边界规则）及一键安装脚本 `install.ps1`。
+2. **「CUA 虚拟屏」侧边栏实时预览（`preview/`）**：基于 [MCP Apps (`@modelcontextprotocol/ext-apps`)](https://github.com/modelcontextprotocol/ext-apps) 与 DPI 感知的 Windows `PrintWindow(PW_RENDERFULLCONTENT)` 后台采集，实现约 35ms/帧 的静默窗口画面预览——**无 Windows WGC 红/黄采集边框、不抢前台焦点、不干扰用户鼠标**。
+3. **后台防鼠标冲突调优（`dsh-home-template/profiles/cua-mcp/cordis.patch.yml`）**：将 Windows `inputGap` 调整为仅监听键盘（`events: keyboard`，`quietForMs: 150`，`maxWaitMs: 5000`），用户使用鼠标操作其它软件时不会触发 `USER_ACTIVE` 打断后台 CUA 任务。
+
+---
+
+## 目录结构
+
+```text
+antigravity-deepseek-cua/
+├── plugin.json                     # Antigravity 插件清单
+├── mcp_config.template.json        # MCP 配置模板（install.ps1 会生成本机绝对路径版 mcp_config.json）
+├── install.ps1                     # Windows 一键安装脚本（隔离安装依赖 + 构建虚拟屏 + 写入配置）
+├── assets/logo.svg                 # 插件图标（源自 DeepSeek Harness cua-mcp/icon.svg / Lucide ISC）
+├── rules/AGENTS.md                 # 桌面自动化与浏览器工具分工规则
+├── skills/deepseek-cua/SKILL.md    # Agent 操作指引
+├── dsh-home-template/              # 隔离 DSH_HOME 初始配置（含防鼠标冲突 inputGap 补丁）
+├── runtime/                        # 隔离 @deepseek-ai/dsh 运行时依赖清单
+├── preview/                        # 「CUA 虚拟屏」MCP App 服务端与前端源码
+│   ├── capture-worker.ps1          # DPI 感知 Windows PrintWindow 后台抓帧进程
+│   ├── server.mjs                  # stdio MCP App 服务端（open_cua_preview）
+│   ├── build.mjs                   # esbuild 单文件 HTML 打包脚本
+│   └── ui/app.ts                   # 虚拟屏交互界面
+├── LICENSE                         # MIT License
+└── THIRD_PARTY_NOTICES.md          # 第三方开源组件与完整协议声明
+```
+
+---
+
+## 环境要求与一键安装（Windows x64）
+
+### 前置依赖
+- **Windows 10 / 11 (x64)**（`@deepseek-ai/dsh-cua-windows` npm 包内置已签名的 `win-x64` 助手；ARM64 需按上游文档自行编译并配置 `helperPath`）
+- **Node.js >= 20**
+- **pnpm**（`npm install -g pnpm`）
+- **Antigravity** 桌面客户端
+
+### 安装步骤
+
+```powershell
+git clone https://github.com/fbi16131/antigravity-deepseek-cua.git
+cd antigravity-deepseek-cua
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+安装脚本会自动完成以下工作（目标目录默认 `%USERPROFILE%\.gemini\config\plugins\deepseek-cua`）：
+1. 复制插件清单、规则、技能与虚拟屏源码；
+2. 在插件内部的 `runtime/` 安装隔离的 `@deepseek-ai/dsh@0.4.0-rc.2`（不污染全局环境）；
+3. 在插件内部的 `preview/` 安装 MCP App 依赖并打包单文件 `preview/dist/app.html`；
+4. 初始化隔离目录 `dsh-home/` 并写入防鼠标冲突的 `cordis.patch.yml`；
+5. 生成指向本机隔离路径的 `mcp_config.json`。
+
+安装完成后，Antigravity 会自动发现 `deepseek-cua` 插件（包含 `deepseek-cua_cua-mcp` 与 `deepseek-cua_cua-preview` 两个 MCP 服务）。若界面缓存未刷新，重启一次 Antigravity 即可。
+
+---
+
+## 使用方式
+
+- **桌面自动化**：直接向 Agent 下达针对本机桌面应用的指令（如「用 DeepSeek CUA 查看当前运行窗口」「打开微信文件传输助手输入测试文字」）。Agent 会按规则先调用 `cua_get_api_reference`，再通过 `cua_run_code` 在后台操作。
+- **CUA 虚拟屏**：Agent 调用 `open_cua_preview` 时会在右侧边栏自动打开 **CUA 虚拟屏**，你也可以随时从 Antigravity 右侧栏 `+` 菜单或左侧栏手动打开，自由切换监控窗口、调整 `0.5 / 1 / 2 FPS`、暂停或一键后台还原最小化窗口。
+- **完全卸载**：在 Antigravity 插件页卸载 `deepseek-cua`，或直接删除 `%USERPROFILE%\.gemini\config\plugins\deepseek-cua\` 目录即可彻底清理，不留任何系统残留。
+
+---
+
+## 安全与权限配置说明
+
+1. **`DSH_CUA_CONSENT` 权限模式**：
+   - 安装脚本默认在 `mcp_config.json` 中写入 `"DSH_CUA_CONSENT": "allow"`，以兼容尚未实现 MCP 2025 表单 Elicitation 的客户端（否则默认 `"elicit"` 模式会直接报错 `ELICITATION_UNSUPPORTED`）。
+   - 如果你的客户端支持 MCP 表单 Elicitation，可将其改为 `"elicit"` 以对每次应用访问进行弹窗授权。
+2. **禁用系统级键鼠输入（仅保留后台窗口消息）**：
+   - 如需更严格的隔离，可在 `dsh-home/profiles/cua-mcp/cordis.patch.yml` 的 `cua-mcp-provider-windows.config` 下添加 `blockSystemInput: true`。
+3. **使用边界**：
+   - 请仅在你有权控制的本机环境中用于合法的个人效率自动化与调试；禁止用于绕过访问控制、验证码、反爬校验或未经授权的系统操作。
+   - 请勿将包含本地会话日志与截图附件的 `dsh-home/` 目录提交到公共代码仓库（`.gitignore` 已默认排除）。
+
+---
+
+## 开源声明与免责声明（Open-Source License & Disclaimer）
+
+- **本项目协议**：本仓库中的原创代码与配置（插件封装、安装脚本、CUA 虚拟屏 MCP App、技能与规则文档）均采用 **[MIT License](./LICENSE)** 开源发布。
+- **第三方组件协议**：本项目依赖的上游开源项目（包括但不限于 DeepSeek Harness、Lucide Icons、Model Context Protocol SDK、esbuild）均遵循其各自的原始开源协议，完整版权与许可文本详见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
+- **非官方声明（No Affiliation）**：本项目为社区个人维护的非官方集成插件，**与 DeepSeek AI 及 Google Antigravity 官方均无任何隶属、合作、赞助或背书关系**。文中提及的所有产品名称与商标均归其各自权利人所有。
+- **免责声明**：本软件按「原样（AS IS）」提供，不附带任何明示或暗示的担保。桌面自动化工具具备操作本地图形界面的能力，使用者需自行评估风险并对通过本插件执行的一切本地操作承担全部责任。

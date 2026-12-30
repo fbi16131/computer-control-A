@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "cua-mcp": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/runtime/node_modules/@deepseek-ai/dsh/lib/bin.js",
+        "--profile",
+        "cua-mcp"
+      ],
+      "env": {
+        "DSH_HOME": "${PLUGIN_ROOT}/dsh-home",
+        "DSH_CUA_CONSENT": "allow"
+      }
+    },
+    "cua-preview": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/preview/server.mjs"
+      ]
+    }
+  }
+}

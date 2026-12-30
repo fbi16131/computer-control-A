@@ -1,0 +1,18 @@
+# Dependencies & build outputs
+node_modules/
+runtime/node_modules/
+runtime/pnpm-lock.yaml
+preview/node_modules/
+preview/pnpm-lock.yaml
+preview/dist/
+
+# Runtime state, private session logs & screenshots
+dsh-home/
+mcp_config.json
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
