@@ -40,10 +40,12 @@ Copy-Item -Force (Join-Path $SourceDir "rules\AGENTS.md") (Join-Path $TargetDir 
 Copy-Item -Force (Join-Path $SourceDir "skills\deepseek-cua\SKILL.md") (Join-Path $TargetDir "skills\deepseek-cua\SKILL.md")
 Copy-Item -Force (Join-Path $SourceDir "runtime\package.json") (Join-Path $TargetDir "runtime\package.json")
 Copy-Item -Force (Join-Path $SourceDir "runtime\.npmrc") (Join-Path $TargetDir "runtime\.npmrc")
+Copy-Item -Force (Join-Path $SourceDir "runtime\boot-cua-mcp.mjs") (Join-Path $TargetDir "runtime\boot-cua-mcp.mjs")
 Copy-Item -Force (Join-Path $SourceDir "preview\package.json") (Join-Path $TargetDir "preview\package.json")
 Copy-Item -Force (Join-Path $SourceDir "preview\.npmrc") (Join-Path $TargetDir "preview\.npmrc")
 Copy-Item -Force (Join-Path $SourceDir "preview\build.mjs") (Join-Path $TargetDir "preview\build.mjs")
 Copy-Item -Force (Join-Path $SourceDir "preview\capture-worker.ps1") (Join-Path $TargetDir "preview\capture-worker.ps1")
+Copy-Item -Force (Join-Path $SourceDir "preview\floating-pip.ps1") (Join-Path $TargetDir "preview\floating-pip.ps1")
 Copy-Item -Force (Join-Path $SourceDir "preview\server.mjs") (Join-Path $TargetDir "preview\server.mjs")
 Copy-Item -Force (Join-Path $SourceDir "preview\ui\app.ts") (Join-Path $TargetDir "preview\ui\app.ts")
 
@@ -66,7 +68,7 @@ node (Join-Path $TargetDir "preview\build.mjs")
 if ($LASTEXITCODE -ne 0) { throw "Failed to build preview UI." }
 
 # Generate local mcp_config.json with absolute paths
-$dshBin = Join-Path $TargetDir "runtime\node_modules\@deepseek-ai\dsh\lib\bin.js"
+$bootScript = Join-Path $TargetDir "runtime\boot-cua-mcp.mjs"
 $dshHome = Join-Path $TargetDir "dsh-home"
 $previewServer = Join-Path $TargetDir "preview\server.mjs"
 
@@ -74,7 +76,7 @@ $mcpConfig = [ordered]@{
     mcpServers = [ordered]@{
         "cua-mcp" = [ordered]@{
             command = "node"
-            args    = @($dshBin, "--profile", "cua-mcp")
+            args    = @($bootScript)
             env     = [ordered]@{
                 DSH_HOME        = $dshHome
                 DSH_CUA_CONSENT = $ConsentMode

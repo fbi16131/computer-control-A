@@ -13,14 +13,14 @@ interface WinItem {
   isMinimized: boolean;
 }
 
-const app = new App({ name: "电脑操控虚拟屏", version: "1.0.0" }, {});
+const app = new App({ name: "电脑操控虚拟屏", version: "1.1.0" }, {});
 
 const $select = document.getElementById("win-select") as HTMLSelectElement;
 const $fps = document.getElementById("fps-select") as HTMLSelectElement;
+const $floatBtn = document.getElementById("float-btn") as HTMLButtonElement;
 const $toggleBtn = document.getElementById("toggle-btn") as HTMLButtonElement;
 const $refreshListBtn = document.getElementById("refresh-list-btn") as HTMLButtonElement;
 const $restoreBtn = document.getElementById("restore-btn") as HTMLButtonElement;
-const $stage = document.getElementById("stage") as HTMLDivElement;
 const $img = document.getElementById("preview-img") as HTMLImageElement;
 const $placeholder = document.getElementById("placeholder") as HTMLDivElement;
 const $placeholderTitle = document.getElementById("placeholder-title") as HTMLDivElement;
@@ -33,10 +33,16 @@ let windows: WinItem[] = [];
 let selectedHwnd = "";
 let preferredTitle = "";
 let streaming = true;
+let floatingOpen = false;
 let intervalMs = 1000;
 let timer: number | null = null;
 let inFlight = false;
 let connected = false;
+
+function syncFloatButton() {
+  $floatBtn.textContent = floatingOpen ? "关闭浮窗" : "悬浮小窗";
+  $floatBtn.classList.toggle("btn-active", floatingOpen);
+}
 
 function setStatus(kind: "live" | "paused" | "warn", text: string) {
   $dot.className = `dot dot-${kind}`;
@@ -125,6 +131,10 @@ async function refreshWindows(autoSelect = true) {
     });
     const data = extractStructured(res);
     windows = Array.isArray(data.windows) ? (data.windows as WinItem[]) : [];
+    if (typeof data.floatingOpen === "boolean") {
+      floatingOpen = data.floatingOpen;
+      syncFloatButton();
+    }
     if (autoSelect) pickInitialWindow();
     renderWindowOptions();
     if (!selectedHwnd) {
@@ -164,6 +174,10 @@ async function captureOnce() {
       },
     });
     const data = extractStructured(res);
+    if (typeof data.floatingOpen === "boolean" && data.floatingOpen !== floatingOpen) {
+      floatingOpen = data.floatingOpen;
+      syncFloatButton();
+    }
     if (data.ok && typeof data.dataUrl === "string") {
       showFrame(data.dataUrl);
       const w = Number(data.width ?? 0);
@@ -206,6 +220,10 @@ function applyLaunchPayload(raw: unknown) {
   if (typeof data.hwnd === "string" && data.hwnd.trim()) {
     selectedHwnd = data.hwnd.trim();
   }
+  if (typeof data.floatingOpen === "boolean") {
+    floatingOpen = data.floatingOpen;
+    syncFloatButton();
+  }
   if (typeof data.fps === "number" && data.fps > 0) {
     intervalMs = Math.max(350, Math.round(1000 / data.fps));
     const optVal = String(intervalMs);
@@ -221,11 +239,43 @@ function applyLaunchPayload(raw: unknown) {
 $select.addEventListener("change", () => {
   selectedHwnd = $select.value;
   void captureOnce();
+  if (floatingOpen && selectedHwnd) {
+    const win = windows.find((w) => w.hwnd === selectedHwnd);
+    void app.callServerTool({
+      name: "cua_preview_open_floating",
+      arguments: { hwnd: selectedHwnd, windowTitle: win?.title ?? "", intervalMs: 250 },
+    });
+  }
 });
 
 $fps.addEventListener("change", () => {
   intervalMs = Number($fps.value) || 1000;
   scheduleNext();
+});
+
+$floatBtn.addEventListener("click", async () => {
+  if (!connected) return;
+  $floatBtn.disabled = true;
+  try {
+    if (floatingOpen) {
+      await app.callServerTool({ name: "cua_preview_close_floating", arguments: {} });
+      floatingOpen = false;
+    } else {
+      const win = windows.find((w) => w.hwnd === selectedHwnd);
+      await app.callServerTool({
+        name: "cua_preview_open_floating",
+        arguments: {
+          hwnd: selectedHwnd,
+          windowTitle: win?.title ?? preferredTitle,
+          intervalMs: 250,
+        },
+      });
+      floatingOpen = true;
+    }
+    syncFloatButton();
+  } finally {
+    $floatBtn.disabled = false;
+  }
 });
 
 $toggleBtn.addEventListener("click", () => {
@@ -278,6 +328,7 @@ app.onhostcontextchanged = (ctx) => {
 
 async function main() {
   setStatus("paused", "正在连接虚拟屏…");
+  syncFloatButton();
   await app.connect();
   connected = true;
   const ctx = app.getHostContext();

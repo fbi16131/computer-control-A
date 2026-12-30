@@ -25,8 +25,9 @@
 
 本仓库新增的封装与增强部分：
 1. **Antigravity 插件化封装**：`plugin.json`、`mcp_config.template.json`、`skills/deepseek-cua/SKILL.md`、`rules/AGENTS.md`（桌面与浏览器工具边界规则）及一键安装脚本 `install.ps1`。
-2. **「CUA 虚拟屏」侧边栏实时预览（`preview/`）**：基于 [MCP Apps (`@modelcontextprotocol/ext-apps`)](https://github.com/modelcontextprotocol/ext-apps) 与 DPI 感知的 Windows `PrintWindow(PW_RENDERFULLCONTENT)` 后台采集，实现约 35ms/帧 的静默窗口画面预览——**无 Windows WGC 红/黄采集边框、不抢前台焦点、不干扰用户鼠标**。
-3. **后台防鼠标冲突调优（`dsh-home-template/profiles/cua-mcp/cordis.patch.yml`）**：将 Windows `inputGap` 调整为仅监听键盘（`events: keyboard`，`quietForMs: 150`，`maxWaitMs: 5000`），用户使用鼠标操作其它软件时不会触发 `USER_ACTIVE` 打断后台 CUA 任务。
+2. **「电脑操控虚拟屏」侧边栏 + 自由悬浮画中画小窗（`preview/`）**：基于 [MCP Apps (`@modelcontextprotocol/ext-apps`)](https://github.com/modelcontextprotocol/ext-apps) 与 DPI 感知的 Windows `PrintWindow(PW_RENDERFULLCONTENT)` 后台采集（约 35ms/帧），既可在 Antigravity 右侧边栏实时预览，也可一键弹出**无边框圆角置顶悬浮小窗（`floating-pip.ps1`）**——支持在 Antigravity 界面或桌面任意位置自由拖动、拖拽右下角缩放、调节透明度，且全程不抢前台焦点（`WS_EX_NOACTIVATE`）、不闪 WGC 红/黄采集边框。
+3. **极简精简内核（`runtime/boot-cua-mcp.mjs`）**：剥离完整 `@deepseek-ai/dsh` 中的 LibreOffice、Web UI、语音模型、LLM SDK 与遥测依赖，仅保留纯 CUA 运行时（121 个依赖包、约 127 MB，较完整版减重 **90.3%**，MCP 冷启动握手提速至 **~4.3 秒**）。
+4. **后台防鼠标冲突调优（`dsh-home-template/profiles/cua-mcp/cordis.patch.yml`）**：将 Windows `inputGap` 调整为仅监听键盘（`events: keyboard`，`quietForMs: 150`，`maxWaitMs: 5000`），用户使用鼠标操作其它软件时不会触发 `USER_ACTIVE` 打断后台 CUA 任务。
 
 ---
 
@@ -41,10 +42,11 @@ computer-control-A/
 ├── rules/AGENTS.md                 # 桌面自动化与浏览器工具分工规则
 ├── skills/deepseek-cua/SKILL.md    # Agent 操作指引
 ├── dsh-home-template/              # 隔离 DSH_HOME 初始配置（含防鼠标冲突 inputGap 补丁）
-├── runtime/                        # 隔离 @deepseek-ai/dsh 运行时依赖清单
-├── preview/                        # 「CUA 虚拟屏」MCP App 服务端与前端源码
+├── runtime/                        # 极简 CUA 隔离运行时（boot-cua-mcp.mjs，仅 ~127 MB、4 秒冷启）
+├── preview/                        # 「电脑操控虚拟屏」MCP App 与原生悬浮画中画小窗
 │   ├── capture-worker.ps1          # DPI 感知 Windows PrintWindow 后台抓帧进程
-│   ├── server.mjs                  # stdio MCP App 服务端（open_cua_preview）
+│   ├── floating-pip.ps1            # 可自由拖动/缩放/不抢焦点的 Windows 原生置顶悬浮小窗
+│   ├── server.mjs                  # stdio MCP App 服务端（open_cua_preview，支持 floating=true）
 │   ├── build.mjs                   # esbuild 单文件 HTML 打包脚本
 │   └── ui/app.ts                   # 虚拟屏交互界面
 ├── LICENSE                         # MIT License

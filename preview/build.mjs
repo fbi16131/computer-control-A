@@ -54,6 +54,7 @@ const html = `<!doctype html>
     }
     .toolbar select, .toolbar button {
       height: 28px;
+      line-height: 1;
       border-radius: 6px;
       border: 1px solid var(--color-border-primary, rgba(128,128,128,0.32));
       background: var(--color-background-primary, #111318);
@@ -63,8 +64,8 @@ const html = `<!doctype html>
       outline: none;
     }
     .toolbar select#win-select {
-      flex: 1 1 180px;
-      min-width: 120px;
+      flex: 1 1 150px;
+      min-width: 110px;
     }
     .toolbar button {
       cursor: pointer;
@@ -73,9 +74,28 @@ const html = `<!doctype html>
       justify-content: center;
       padding: 0 10px;
       font-weight: 500;
+      white-space: nowrap;
     }
     .toolbar button:hover {
       background: var(--color-background-tertiary, rgba(128,128,128,0.16));
+    }
+    .toolbar button.btn-primary {
+      background: #3b82f6;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+    .toolbar button.btn-primary:hover {
+      background: #2563eb;
+      border-color: #2563eb;
+    }
+    .toolbar button.btn-active {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: #fff;
+    }
+    .toolbar button.btn-active:hover {
+      background: #b91c1c;
+      border-color: #b91c1c;
     }
     .stage {
       flex: 1;
@@ -83,7 +103,7 @@ const html = `<!doctype html>
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 10px;
+      padding: 12px;
       position: relative;
       overflow: hidden;
       background:
@@ -106,31 +126,36 @@ const html = `<!doctype html>
       align-items: center;
       justify-content: center;
       text-align: center;
-      gap: 8px;
-      max-width: 320px;
-      padding: 20px;
-      border-radius: 10px;
-      border: 1px dashed var(--color-border-primary, rgba(128,128,128,0.35));
-      background: var(--color-background-secondary, rgba(255,255,255,0.03));
+      gap: 10px;
+      max-width: 340px;
+      padding: 22px 24px;
+      border-radius: 12px;
+      border: 1px solid var(--color-border-primary, rgba(128,128,128,0.28));
+      background: var(--color-background-secondary, rgba(24, 27, 34, 0.92));
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
     }
     .placeholder-title {
       font-weight: 600;
       font-size: 14px;
+      color: var(--color-text-primary, #e6e8ec);
     }
     .placeholder-sub {
       font-size: 12px;
-      line-height: 1.5;
+      line-height: 1.6;
       color: var(--color-text-secondary, #9aa0aa);
     }
     .restore-btn {
       display: none;
-      margin-top: 6px;
-      height: 30px;
-      padding: 0 14px;
-      border-radius: 6px;
+      align-items: center;
+      justify-content: center;
+      margin-top: 4px;
+      height: 32px;
+      line-height: 1;
+      padding: 0 16px;
+      border-radius: 8px;
       border: none;
       background: #3b82f6;
-      color: #fff;
+      color: #ffffff;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
@@ -181,11 +206,12 @@ const html = `<!doctype html>
         <option value="1000" selected>1 FPS</option>
         <option value="2000">0.5 FPS</option>
       </select>
+      <button id="float-btn" class="btn-primary" type="button" title="弹出可自由拖动缩放的置顶悬浮小窗">悬浮小窗</button>
       <button id="toggle-btn" type="button">暂停</button>
       <button id="refresh-list-btn" type="button" title="刷新窗口列表">刷新</button>
     </div>
     <div id="stage" class="stage">
-      <img id="preview-img" alt="CUA 虚拟屏画面" />
+      <img id="preview-img" alt="电脑操控虚拟屏画面" />
       <div id="placeholder" class="placeholder">
         <div id="placeholder-title" class="placeholder-title">正在初始化虚拟屏…</div>
         <div id="placeholder-sub" class="placeholder-sub">使用 Windows 后台无边框采集，不会干扰你的鼠标或抢走焦点。</div>

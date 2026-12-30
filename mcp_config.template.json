@@ -3,9 +3,7 @@
     "cua-mcp": {
       "command": "node",
       "args": [
-        "${PLUGIN_ROOT}/runtime/node_modules/@deepseek-ai/dsh/lib/bin.js",
-        "--profile",
-        "cua-mcp"
+        "${PLUGIN_ROOT}/runtime/boot-cua-mcp.mjs"
       ],
       "env": {
         "DSH_HOME": "${PLUGIN_ROOT}/dsh-home",

@@ -1,8 +1,46 @@
 {
-  "name": "deepseek-cua-runtime",
+  "name": "deepseek-cua-slim-runtime",
   "private": true,
-  "description": "Isolated @deepseek-ai/dsh runtime for Antigravity deepseek-cua plugin",
+  "version": "0.4.0-rc.2",
+  "type": "module",
+  "description": "Minimal CUA-only runtime for Antigravity deepseek-cua plugin (no web UI, office, voice, or LLM SDKs)",
   "dependencies": {
-    "@deepseek-ai/dsh": "0.4.0-rc.2"
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/cordis-plugin-group": "~1.3.0",
+    "@deepseek-ai/cordis-plugin-include": "~1.3.0",
+    "@deepseek-ai/cordis-plugin-loader": "~1.3.0",
+    "@deepseek-ai/dsh-app-boot": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-attachment": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-cmdline": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-commands": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-compaction": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-cua-mcp": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-cua-windows": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-error": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-fs": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-fs-local": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-home-paths": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-http-proxy": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-launch-environment": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-ptc-runtime": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-ptc-runtime-node": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-sandbox": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-scope": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-session-data": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-session-persistence": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-session-projection-cache": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-settings": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-skill": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-subprocess": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-tool-registry-ptc": "0.4.0-rc.2",
+    "sharp": "^0.35.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@deepseek-ai/dsh-subprocess-local",
+      "koffi",
+      "node-pty",
+      "sharp"
+    ]
   }
 }

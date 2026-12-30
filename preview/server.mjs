@@ -9,6 +9,7 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 const APP_URI = "ui://cua-preview/app.html";
 const APP_HTML_PATH = join(ROOT, "dist", "app.html");
 const WORKER_SCRIPT = join(ROOT, "capture-worker.ps1");
+const FLOATING_SCRIPT = join(ROOT, "floating-pip.ps1");
 
 class CaptureWorker {
   constructor() {
@@ -113,14 +114,61 @@ class CaptureWorker {
   }
 }
 
+class FloatingPipManager {
+  constructor() {
+    this.proc = null;
+  }
+
+  close() {
+    if (this.proc && !this.proc.killed && this.proc.exitCode === null) {
+      try { this.proc.kill(); } catch {}
+    }
+    this.proc = null;
+    return { ok: true, open: false };
+  }
+
+  open({ hwnd = "", windowTitle = "", intervalMs = 250 } = {}) {
+    this.close();
+    const psArgs = [
+      "-NoProfile",
+      "-STA",
+      "-WindowStyle",
+      "Hidden",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      FLOATING_SCRIPT,
+      "-IntervalMs",
+      String(Math.max(120, Math.min(3000, Number(intervalMs) || 250))),
+    ];
+    if (hwnd) psArgs.push("-Hwnd", String(hwnd));
+    if (windowTitle) psArgs.push("-WindowTitle", String(windowTitle));
+
+    const child = spawn("powershell.exe", psArgs, {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    this.proc = child;
+    child.on("exit", () => {
+      if (this.proc === child) this.proc = null;
+    });
+    return { ok: true, open: true, pid: child.pid };
+  }
+
+  isOpen() {
+    return Boolean(this.proc && !this.proc.killed && this.proc.exitCode === null);
+  }
+}
+
 const worker = new CaptureWorker();
+const floatingPip = new FloatingPipManager();
 
 const TOOLS = [
   {
     name: "open_cua_preview",
     title: "CUA 虚拟屏",
     description:
-      "Open or update the live silent background preview pane (CUA 虚拟屏) for a Windows desktop application (e.g. 微信). Runs in the background without moving the user's mouse, stealing focus, or showing the Windows WGC capture border.",
+      "Open or update the live silent background preview (CUA 虚拟屏) for a Windows desktop application (e.g. 微信). Runs in the background without moving the user's mouse, stealing focus, or showing the Windows WGC capture border. Set floating=true to also launch a draggable, resizable always-on-top Picture-in-Picture window.",
     inputSchema: {
       type: "object",
       properties: {
@@ -135,6 +183,10 @@ const TOOLS = [
         fps: {
           type: "number",
           description: "Optional refresh rate in FPS (0.5, 1, or 2; default 1).",
+        },
+        floating: {
+          type: "boolean",
+          description: "If true, also launch a draggable, resizable always-on-top native Windows floating PiP window.",
         },
       },
     },
@@ -185,10 +237,31 @@ const TOOLS = [
     },
     _meta: { ui: { visibility: ["app"] } },
   },
+  {
+    name: "cua_preview_open_floating",
+    title: "Open draggable floating PiP window",
+    description: "App-only: launch a native always-on-top draggable and resizable floating PiP window.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hwnd: { type: "string" },
+        windowTitle: { type: "string" },
+        intervalMs: { type: "number" },
+      },
+    },
+    _meta: { ui: { visibility: ["app"] } },
+  },
+  {
+    name: "cua_preview_close_floating",
+    title: "Close floating PiP window",
+    description: "App-only: close the active native floating PiP window.",
+    inputSchema: { type: "object", properties: {} },
+    _meta: { ui: { visibility: ["app"] } },
+  },
 ];
 
 const server = new Server(
-  { name: "deepseek_cua_preview", version: "1.0.0" },
+  { name: "deepseek_cua_preview", version: "1.1.0" },
   {
     capabilities: {
       tools: { listChanged: false },
@@ -204,7 +277,7 @@ server.setRequestHandler("resources/list", () => ({
     {
       uri: APP_URI,
       name: "CUA 虚拟屏",
-      description: "Live silent background Windows window preview for DeepSeek CUA",
+      description: "Live silent background Windows window preview for Computer Control",
       mimeType: "text/html;profile=mcp-app",
       _meta: {
         ui: {
@@ -242,12 +315,19 @@ server.setRequestHandler("tools/call", async (request) => {
     const windowTitle = typeof args.windowTitle === "string" ? args.windowTitle : "";
     const hwnd = typeof args.hwnd === "string" ? args.hwnd : "";
     const fps = typeof args.fps === "number" ? args.fps : 1;
+    const floating = Boolean(args.floating);
+    if (floating) {
+      floatingPip.open({ hwnd, windowTitle, intervalMs: 250 });
+    }
+    const modeNote = floating
+      ? "并已弹出可自由拖动缩放的桌面悬浮画中画小窗（不抢焦点）。"
+      : "（后台无边框采集，不抢鼠标焦点；可点击工具栏「悬浮小窗」弹出自由拖动浮窗）。";
     const summary = windowTitle
-      ? `已打开 CUA 虚拟屏并定位窗口「${windowTitle}」（后台无边框采集，不抢鼠标焦点）。`
-      : "已打开 CUA 虚拟屏（后台无边框采集，不抢鼠标焦点）。";
+      ? `已打开 CUA 虚拟屏并定位窗口「${windowTitle}」${modeNote}`
+      : `已打开 CUA 虚拟屏${modeNote}`;
     return {
       content: [{ type: "text", text: summary }],
-      structuredContent: { windowTitle, hwnd, fps },
+      structuredContent: { windowTitle, hwnd, fps, floatingOpen: floatingPip.isOpen() },
     };
   }
 
@@ -255,7 +335,7 @@ server.setRequestHandler("tools/call", async (request) => {
     const res = await worker.request("list");
     return {
       content: [{ type: "text", text: JSON.stringify(res) }],
-      structuredContent: res,
+      structuredContent: { ...res, floatingOpen: floatingPip.isOpen() },
     };
   }
 
@@ -267,7 +347,7 @@ server.setRequestHandler("tools/call", async (request) => {
     });
     return {
       content: [{ type: "text", text: res.ok ? `Captured ${res.width}x${res.height}` : String(res.error) }],
-      structuredContent: res,
+      structuredContent: { ...res, floatingOpen: floatingPip.isOpen() },
     };
   }
 
@@ -281,22 +361,47 @@ server.setRequestHandler("tools/call", async (request) => {
     };
   }
 
+  if (name === "cua_preview_open_floating") {
+    const res = floatingPip.open({
+      hwnd: typeof args.hwnd === "string" ? args.hwnd : "",
+      windowTitle: typeof args.windowTitle === "string" ? args.windowTitle : "",
+      intervalMs: typeof args.intervalMs === "number" ? args.intervalMs : 250,
+    });
+    return {
+      content: [{ type: "text", text: JSON.stringify(res) }],
+      structuredContent: res,
+    };
+  }
+
+  if (name === "cua_preview_close_floating") {
+    const res = floatingPip.close();
+    return {
+      content: [{ type: "text", text: JSON.stringify(res) }],
+      structuredContent: res,
+    };
+  }
+
   return {
     content: [{ type: "text", text: `Unknown tool: ${name}` }],
     isError: true,
   };
 });
 
-process.stdin.on("end", () => {
+function cleanup() {
+  floatingPip.close();
   worker.dispose();
+}
+
+process.stdin.on("end", () => {
+  cleanup();
   process.exit(0);
 });
 process.on("SIGTERM", () => {
-  worker.dispose();
+  cleanup();
   process.exit(0);
 });
 process.on("SIGINT", () => {
-  worker.dispose();
+  cleanup();
   process.exit(0);
 });
 

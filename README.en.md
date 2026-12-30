@@ -14,9 +14,9 @@ A native **Windows desktop automation & computer-use plugin for Antigravity**, f
 
 ## Highlights
 
-- **Standalone One-Click Plugin**: One PowerShell command installs everything into `%USERPROFILE%\.gemini\config\plugins\deepseek-cua`. Remove the folder to uninstall cleanly with zero system leftovers.
+- **90% Slimmer & 5× Faster Runtime**: Ships a dedicated minimal launcher (`runtime/boot-cua-mcp.mjs`) that strips out LibreOffice, Web UI, voice models, LLM SDKs, and telemetry — cutting runtime size from `1.32 GB` to **~127 MB** (121 packages) and MCP cold start from `21s` to **~4.3s**.
 - **No Mouse Conflicts While Working**: Pre-tuned Windows `inputGap` (`events: keyboard`, `quietForMs: 150`, `maxWaitMs: 5000`) plus background `PostMessage` / UI Automation actions mean moving or clicking your mouse in other apps does not interrupt background CUA tasks.
-- **Silent Live Virtual Screen (`CUA 虚拟屏`)**: Built-in Antigravity side-pane MCP App powered by DPI-aware Windows `PrintWindow(PW_RENDERFULLCONTENT)` (~35 ms/frame) — watch any background desktop window live inside Antigravity with **no Windows WGC capture border, no focus stealing, and no cursor interference**.
+- **Side-Pane + Draggable Floating PiP Virtual Screen**: Built-in Antigravity side-pane MCP App plus a one-click **native always-on-top floating Picture-in-Picture window** (`preview/floating-pip.ps1`) powered by DPI-aware `PrintWindow(PW_RENDERFULLCONTENT)` — drag anywhere over Antigravity or your desktop, resize corners freely, adjust opacity, with **zero focus stealing (`WS_EX_NOACTIVATE`) and zero WGC capture border**.
 - **Clean Desktop vs. Browser Separation**: Ships with Antigravity rules (`rules/AGENTS.md`) and a guided skill (`skills/deepseek-cua/SKILL.md`) so native desktop apps use CUA while web pages stay on browser tools.
 
 ---
