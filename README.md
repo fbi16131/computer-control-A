@@ -1,6 +1,6 @@
-# Antigravity DeepSeek CUA Plugin (`deepseek-cua`)
+# Antigravity 电脑操控插件
 
-将 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 官方对外开放的 Computer Use MCP 封装（`packages/computer-use/cua-mcp`）打包为 **Antigravity 本地插件**，并附带 **「CUA 虚拟屏」静默后台实时预览界面**（Antigravity MCP App）与 **Windows 后台防鼠标冲突调优**。
+一款面向 **Windows** 的 **Antigravity 本地电脑操控插件**，附带 **「CUA 虚拟屏」静默后台实时预览界面**（Antigravity MCP App）与 **Windows 后台防鼠标冲突调优**；核心桌面操控能力基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 官方对外开放的 Computer Use MCP 封装（`packages/computer-use/cua-mcp`）。
 
 > **独立运行、零侵入**：插件在自身目录内维护完全隔离的 `@deepseek-ai/dsh` CLI 运行时与独立 `DSH_HOME`，**不需要安装或运行 DeepSeek Harness 桌面客户端**，也**不会占用或修改**你本机原有的全局 `dsh` 与 `~/.dsh` 配置。
 

@@ -23,7 +23,7 @@ const html = `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DeepSeek CUA 虚拟屏</title>
+  <title>电脑操控虚拟屏</title>
   <style>
     * { box-sizing: border-box; }
     html, body {

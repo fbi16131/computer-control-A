@@ -1,8 +1,8 @@
 {
   "name": "deepseek-cua",
-  "displayName": "DeepSeek Computer Use (CUA)",
+  "displayName": "电脑操控 (CUA)",
   "version": "0.4.0-rc.2",
-  "description": "DeepSeek Harness Computer Use MCP plugin for Antigravity: observe and automate native Windows desktop applications via dsh --profile cua-mcp with a silent background live virtual screen.",
+  "description": "Windows 电脑操控与桌面自动化插件，附带静默后台实时虚拟屏（核心基于 DeepSeek Harness cua-mcp）。",
   "logo": "assets/logo.svg",
   "repository": "https://github.com/fbi16131/antigravity-deepseek-cua",
   "suggestedPrompts": [

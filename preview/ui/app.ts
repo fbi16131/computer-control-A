@@ -13,7 +13,7 @@ interface WinItem {
   isMinimized: boolean;
 }
 
-const app = new App({ name: "DeepSeek CUA 虚拟屏", version: "1.0.0" }, {});
+const app = new App({ name: "电脑操控虚拟屏", version: "1.0.0" }, {});
 
 const $select = document.getElementById("win-select") as HTMLSelectElement;
 const $fps = document.getElementById("fps-select") as HTMLSelectElement;
