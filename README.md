@@ -1,5 +1,11 @@
 # Antigravity 电脑操控插件
 
+[中文](./README.md) | [English](./README.en.md)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg)](#环境要求与一键安装windows-x64)
+[![MCP: Stdio + MCP App](https://img.shields.io/badge/MCP-Stdio%20%2B%20MCP%20App-22c55e.svg)](#目录结构)
+
 一款面向 **Windows** 的 **Antigravity 本地电脑操控插件**，附带 **「CUA 虚拟屏」静默后台实时预览界面**（Antigravity MCP App）与 **Windows 后台防鼠标冲突调优**；核心桌面操控能力基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 官方对外开放的 Computer Use MCP 封装（`packages/computer-use/cua-mcp`）。
 
 > **独立运行、零侵入**：插件在自身目录内维护完全隔离的 `@deepseek-ai/dsh` CLI 运行时与独立 `DSH_HOME`，**不需要安装或运行 DeepSeek Harness 桌面客户端**，也**不会占用或修改**你本机原有的全局 `dsh` 与 `~/.dsh` 配置。
