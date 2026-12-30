@@ -142,7 +142,7 @@ class FloatingPipManager {
       String(Math.max(120, Math.min(3000, Number(intervalMs) || 250))),
     ];
     if (hwnd) psArgs.push("-Hwnd", String(hwnd));
-    if (windowTitle) psArgs.push("-WindowTitle", String(windowTitle));
+    else if (windowTitle) psArgs.push("-WindowTitle", String(windowTitle));
 
     const child = spawn("powershell.exe", psArgs, {
       stdio: "ignore",
@@ -152,7 +152,7 @@ class FloatingPipManager {
     child.on("exit", () => {
       if (this.proc === child) this.proc = null;
     });
-    return { ok: true, open: true, pid: child.pid };
+    return { ok: true, open: true, pid: child.pid, hwnd: String(hwnd || "") };
   }
 
   isOpen() {
@@ -162,6 +162,48 @@ class FloatingPipManager {
 
 const worker = new CaptureWorker();
 const floatingPip = new FloatingPipManager();
+
+const AUX_PROCESS_RE = /wechatappex|webview|helper|updater|crash|devtools/i;
+
+function pickBestWindow(windows, { hwnd = "", windowTitle = "", processName = "" } = {}) {
+  if (!Array.isArray(windows) || windows.length === 0) return null;
+  if (hwnd) {
+    const exactHwnd = windows.find((w) => String(w.hwnd) === String(hwnd));
+    if (exactHwnd) return exactHwnd;
+  }
+  const pQuery = (processName || "").trim().toLowerCase();
+  const tQuery = (windowTitle || "").trim().toLowerCase();
+
+  const score = (w) => {
+    const title = String(w.title || "").toLowerCase();
+    const proc = String(w.processName || "").toLowerCase();
+    let s = 0;
+    if (pQuery) {
+      if (proc === pQuery) s += 100;
+      else if (proc.includes(pQuery)) s += 50;
+    }
+    if (tQuery) {
+      if (title === tQuery) s += 80;
+      else if (title.includes(tQuery)) s += 40;
+      if (proc === tQuery) s += 60;
+      else if (proc.includes(tQuery)) s += 25;
+      // Special bonus: when searching for 微信/WeChat, strongly prefer main Weixin/WeChat client over embedded article browser WeChatAppEx
+      if (/微信|weixin|wechat/.test(tQuery) && /^(weixin|wechat)$/.test(proc)) s += 60;
+    }
+    if (AUX_PROCESS_RE.test(proc)) s -= 45;
+    if (!w.isMinimized) s += 5;
+    return s;
+  };
+
+  if (pQuery || tQuery) {
+    const ranked = windows
+      .map((w) => ({ w, s: score(w) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s);
+    if (ranked.length > 0) return ranked[0].w;
+  }
+  return windows.find((w) => !AUX_PROCESS_RE.test(String(w.processName || ""))) ?? windows[0];
+}
 
 const TOOLS = [
   {
@@ -178,7 +220,11 @@ const TOOLS = [
         },
         hwnd: {
           type: "string",
-          description: "Optional Windows HWND string to pre-select.",
+          description: "Optional Windows HWND string to pre-select (exact window ID from cua.getWindows()).",
+        },
+        processName: {
+          type: "string",
+          description: "Optional process name to disambiguate windows with identical titles (e.g. 'Weixin' vs 'WeChatAppEx').",
         },
         fps: {
           type: "number",
@@ -313,21 +359,37 @@ server.setRequestHandler("tools/call", async (request) => {
   const { name, arguments: args = {} } = request.params;
   if (name === "open_cua_preview") {
     const windowTitle = typeof args.windowTitle === "string" ? args.windowTitle : "";
-    const hwnd = typeof args.hwnd === "string" ? args.hwnd : "";
+    let hwnd = typeof args.hwnd === "string" ? args.hwnd : "";
+    const processName = typeof args.processName === "string" ? args.processName : "";
     const fps = typeof args.fps === "number" ? args.fps : 1;
     const floating = Boolean(args.floating);
+    let resolvedLabel = windowTitle;
+
+    if (!hwnd && (windowTitle || processName || floating)) {
+      try {
+        const listed = await worker.request("list");
+        const best = pickBestWindow(listed?.windows, { hwnd, windowTitle, processName });
+        if (best) {
+          hwnd = String(best.hwnd);
+          resolvedLabel = `${best.title} (${best.processName || "app"})`;
+        }
+      } catch {
+        // fallback to raw title if list fails
+      }
+    }
+
     if (floating) {
       floatingPip.open({ hwnd, windowTitle, intervalMs: 250 });
     }
     const modeNote = floating
-      ? "并已弹出可自由拖动缩放的桌面悬浮画中画小窗（不抢焦点）。"
+      ? "，并已弹出可自由拖动缩放的桌面悬浮画中画小窗（不抢焦点）。"
       : "（后台无边框采集，不抢鼠标焦点；可点击工具栏「悬浮小窗」弹出自由拖动浮窗）。";
-    const summary = windowTitle
-      ? `已打开 CUA 虚拟屏并定位窗口「${windowTitle}」${modeNote}`
-      : `已打开 CUA 虚拟屏${modeNote}`;
+    const summary = resolvedLabel
+      ? `已打开电脑操控虚拟屏并锁定窗口「${resolvedLabel}」[HWND:${hwnd || "auto"}]${modeNote}`
+      : `已打开电脑操控虚拟屏${modeNote}`;
     return {
       content: [{ type: "text", text: summary }],
-      structuredContent: { windowTitle, hwnd, fps, floatingOpen: floatingPip.isOpen() },
+      structuredContent: { windowTitle, hwnd, processName, fps, floatingOpen: floatingPip.isOpen() },
     };
   }
 

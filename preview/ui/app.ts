@@ -88,18 +88,33 @@ function pickInitialWindow() {
   if (selectedHwnd && windows.some((w) => w.hwnd === selectedHwnd)) {
     return;
   }
+  const isAux = (p: string) => /wechatappex|webview|helper|updater|crash|devtools/i.test(p);
   if (preferredTitle) {
     const q = preferredTitle.toLowerCase();
-    const match =
-      windows.find((w) => w.title.toLowerCase() === q) ??
-      windows.find((w) => w.title.toLowerCase().includes(q) || w.processName.toLowerCase().includes(q));
-    if (match) {
-      selectedHwnd = match.hwnd;
+    const candidates = windows.filter(
+      (w) => w.title.toLowerCase().includes(q) || w.processName.toLowerCase().includes(q)
+    );
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => {
+        const score = (w: WinItem) => {
+          let s = 0;
+          const t = w.title.toLowerCase();
+          const p = w.processName.toLowerCase();
+          if (t === q) s += 80;
+          if (/微信|weixin|wechat/.test(q) && /^(weixin|wechat)$/.test(p)) s += 60;
+          if (isAux(p)) s -= 45;
+          if (!w.isMinimized) s += 5;
+          return s;
+        };
+        return score(b) - score(a);
+      });
+      selectedHwnd = candidates[0].hwnd;
       return;
     }
   }
-  const wechat = windows.find((w) => /微信|weixin|wechat/i.test(`${w.title} ${w.processName}`));
-  selectedHwnd = (wechat ?? windows[0]).hwnd;
+  const wechatMain = windows.find((w) => /^(weixin|wechat)$/i.test(w.processName));
+  const wechatAny = windows.find((w) => /微信|weixin|wechat/i.test(`${w.title} ${w.processName}`) && !isAux(w.processName));
+  selectedHwnd = (wechatMain ?? wechatAny ?? windows[0]).hwnd;
 }
 
 function renderWindowOptions() {

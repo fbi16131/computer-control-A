@@ -379,7 +379,7 @@ public class FloatingPipForm : Form {
                         if (!_sizedToAspect) {
                             _sizedToAspect = true;
                             int targetW = 460;
-                            int targetH = Math.Max(220, Math.Min(420, (int)Math.Round((double)h * targetW / w)));
+                            int targetH = Math.Max(180, Math.Min(640, (int)Math.Round((double)h * targetW / w)));
                             try {
                                 this.BeginInvoke((Action)(() => {
                                     if (this.IsDisposed) return;
@@ -446,8 +446,8 @@ public class FloatingPipForm : Form {
             }
         }
 
-        // Subtle outer border + bottom-right resize grip
-        using (var pen = new Pen(Color.FromArgb(140, 82, 130, 235), 2f)) {
+        // Subtle crisp outer border + bottom-right resize grip
+        using (var pen = new Pen(Color.FromArgb(170, 82, 130, 235), 2f)) {
             g.DrawRectangle(pen, 1, 1, rect.Width - 2, rect.Height - 2);
         }
         using (var gripPen = new Pen(Color.FromArgb(150, 200, 210, 230), 1.5f)) {
