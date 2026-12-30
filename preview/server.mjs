@@ -10,6 +10,7 @@ const APP_URI = "ui://cua-preview/app.html";
 const APP_HTML_PATH = join(ROOT, "dist", "app.html");
 const WORKER_SCRIPT = join(ROOT, "capture-worker.ps1");
 const FLOATING_SCRIPT = join(ROOT, "floating-pip.ps1");
+const DEFAULT_STATE_FILE = process.env.DSH_CUA_LIVE_STATE_FILE || join(ROOT, "..", "dsh-home", "cua-live-state.json");
 
 class CaptureWorker {
   constructor() {
@@ -127,7 +128,7 @@ class FloatingPipManager {
     return { ok: true, open: false };
   }
 
-  open({ hwnd = "", windowTitle = "", intervalMs = 250 } = {}) {
+  open({ hwnd = "", windowTitle = "", intervalMs = 220 } = {}) {
     this.close();
     const psArgs = [
       "-NoProfile",
@@ -138,8 +139,10 @@ class FloatingPipManager {
       "Bypass",
       "-File",
       FLOATING_SCRIPT,
+      "-StateFile",
+      DEFAULT_STATE_FILE,
       "-IntervalMs",
-      String(Math.max(120, Math.min(3000, Number(intervalMs) || 250))),
+      String(Math.max(120, Math.min(3000, Number(intervalMs) || 220))),
     ];
     if (hwnd) psArgs.push("-Hwnd", String(hwnd));
     else if (windowTitle) psArgs.push("-WindowTitle", String(windowTitle));

@@ -25,7 +25,9 @@
 
 本仓库新增的封装与增强部分：
 1. **Antigravity 插件化封装**：`plugin.json`、`mcp_config.template.json`、`skills/deepseek-cua/SKILL.md`、`rules/AGENTS.md`（桌面与浏览器工具边界规则）及一键安装脚本 `install.ps1`。
-2. **「电脑操控虚拟屏」侧边栏 + 自由悬浮画中画小窗（`preview/`）**：基于 [MCP Apps (`@modelcontextprotocol/ext-apps`)](https://github.com/modelcontextprotocol/ext-apps) 与 DPI 感知的 Windows `PrintWindow(PW_RENDERFULLCONTENT)` 后台采集（约 35ms/帧），既可在 Antigravity 右侧边栏实时预览，也可一键弹出**无边框圆角置顶悬浮小窗（`floating-pip.ps1`）**——支持在 Antigravity 界面或桌面任意位置自由拖动、拖拽右下角缩放、调节透明度，且全程不抢前台焦点（`WS_EX_NOACTIVATE`）、不闪 WGC 红/黄采集边框。
+2. **「电脑操控虚拟屏」侧边栏 + 自由悬浮画中画小窗 + 虚拟鼠标动画（`preview/` + `boot-cua-mcp.mjs`）**：
+   - 基于 [MCP Apps (`@modelcontextprotocol/ext-apps`)](https://github.com/modelcontextprotocol/ext-apps) 与 DPI 感知的 Windows `PrintWindow(PW_RENDERFULLCONTENT)` 后台采集（约 35ms/帧），既可在 Antigravity 右侧边栏实时预览，也可一键弹出**无边框圆角置顶悬浮小窗（`floating-pip.ps1`）**——支持自由拖动、拖拽右下角缩放、调节透明度、不抢焦点（`WS_EX_NOACTIVATE`）、不闪 WGC 红/黄采集边框。
+   - 通过在精简启动器 `boot-cua-mcp.mjs` 中原生监听 DeepSeek Harness 的 Cordis 内部事件（`cua/operation-submit` 与 `cua/operation-prepare`，零逆向、100% 开源接口），实现**自动精准跟随当前操作窗口（`跟窗` 模式）**、**平滑移动的蓝色虚拟鼠标指针**、**点击波纹 / 拖拽虚线轨迹**、**运行态钴蓝发光边框**与脱敏键盘操作提示（不落盘原始输入文本）。
 3. **极简精简内核（`runtime/boot-cua-mcp.mjs`）**：剥离完整 `@deepseek-ai/dsh` 中的 LibreOffice、Web UI、语音模型、LLM SDK 与遥测依赖，仅保留纯 CUA 运行时（121 个依赖包、约 127 MB，较完整版减重 **90.3%**，MCP 冷启动握手提速至 **~4.3 秒**）。
 4. **后台防鼠标冲突调优（`dsh-home-template/profiles/cua-mcp/cordis.patch.yml`）**：将 Windows `inputGap` 调整为仅监听键盘（`events: keyboard`，`quietForMs: 150`，`maxWaitMs: 5000`），用户使用鼠标操作其它软件时不会触发 `USER_ACTIVE` 打断后台 CUA 任务。
 

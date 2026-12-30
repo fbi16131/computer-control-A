@@ -2,10 +2,13 @@
 /**
  * Minimal launcher for DeepSeek Harness Computer Use MCP (`cua-mcp` profile).
  * Boots `@deepseek-ai/dsh-cua-mcp` directly via `@deepseek-ai/dsh-app-boot`
- * without installing the full `@deepseek-ai/dsh` CLI/UI/Office/LLM bundle.
+ * without installing the full `@deepseek-ai/dsh` CLI/UI/Office/LLM bundle,
+ * and bridges internal Cordis CUA events (`cua/operation-submit`,
+ * `cua/operation-prepare`) to `<DSH_HOME>/cua-live-state.json` for
+ * auto-window-following and virtual cursor visualization.
  */
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   PluginPackages,
@@ -87,6 +90,83 @@ function createShutdown(dispose) {
   }
 }
 
+function installLiveEventBridge(ctx, dshHome) {
+  const statePath = process.env.DSH_CUA_LIVE_STATE_FILE || join(dshHome, 'cua-live-state.json')
+  try { mkdirSync(dirname(statePath), { recursive: true }) } catch {}
+
+  let seq = 0
+  let lastWindowId = ''
+  let lastAppName = ''
+
+  const publish = (patch) => {
+    try {
+      seq += 1
+      if (patch.windowId) lastWindowId = String(patch.windowId)
+      if (patch.appName) lastAppName = String(patch.appName)
+      const payload = {
+        seq,
+        ts: Date.now(),
+        kind: patch.kind || 'event',
+        method: patch.method || '',
+        appName: patch.appName || lastAppName || '',
+        windowId: patch.windowId ? String(patch.windowId) : lastWindowId || '',
+        pointer: patch.pointer ?? null,
+        keyAction: patch.keyAction ?? null,
+      }
+      const json = JSON.stringify(payload)
+      const tmp = `${statePath}.tmp`
+      try {
+        writeFileSync(tmp, json, 'utf8')
+        renameSync(tmp, statePath)
+      } catch {
+        writeFileSync(statePath, json, 'utf8')
+      }
+    } catch {
+      // Never disturb CUA operations if preview state write fails
+    }
+  }
+
+  ctx.on('cua/operation-submit', (ev) => {
+    const windowId = ev?.target?.windowId ? String(ev.target.windowId) : ''
+    const appName = ev?.target?.appName ? String(ev.target.appName) : ''
+    if (windowId) {
+      publish({ kind: 'submit', method: ev.method, appName, windowId })
+    }
+    if (ev?.finished && typeof ev.finished.then === 'function') {
+      ev.finished.then((res) => {
+        if (res && res.windowId) {
+          publish({ kind: 'settle', method: ev.method, appName, windowId: String(res.windowId) })
+        }
+      }).catch(() => {})
+    }
+  })
+
+  ctx.on('cua/operation-prepare', (ev) => {
+    const windowId = ev?.windowId ? String(ev.windowId) : ''
+    let pointer = null
+    let keyAction = null
+    if (ev?.input?.type === 'pointer') {
+      pointer = {
+        x: Number(ev.input.x) || 0,
+        y: Number(ev.input.y) || 0,
+        gesture: ev.input.gesture || { kind: 'move' },
+      }
+    } else if (ev?.input?.type === 'key') {
+      keyAction = {
+        kind: 'key',
+        key: String(ev.input.key || ''),
+        modifiers: Array.isArray(ev.input.modifiers) ? ev.input.modifiers : [],
+      }
+    } else if (ev?.input?.type === 'text') {
+      // Never write raw typed text to disk (may contain passwords/secrets)
+      keyAction = { kind: 'text', method: String(ev.method || 'typeText') }
+    }
+    if (windowId || pointer || keyAction) {
+      publish({ kind: 'prepare', method: ev.method, windowId, pointer, keyAction })
+    }
+  })
+}
+
 const environment = loadLayeredEnv(NAME)
 const profile = loadProfile(NAME, PROFILE, INSTALL_ANCHOR, undefined, { userLayer: true })
 reportSkippedBundles(NAME, profile)
@@ -115,6 +195,7 @@ installFailLoud(NAME, process, async () => {
   await app.current?.fiber.dispose()
 })
 
+const dshHome = resolveDshHome()
 const profileContext = {
   name: PROFILE,
   runtimeVersion: getDshRuntimeVersion(),
@@ -123,7 +204,7 @@ const profileContext = {
   installAnchor: INSTALL_ANCHOR,
   startedBundles: profile.layers.map((layer) => layer.packageName),
   cwd: process.cwd(),
-  home: resolveDshHome(),
+  home: dshHome,
   overlayPaths: [],
   telemetryDisabledEnv: '1',
   telemetryModeEnv: 'off',
@@ -146,6 +227,7 @@ const ctx = await boot(
   },
 )
 app.current = ctx
+installLiveEventBridge(ctx, dshHome)
 if (!signalShutdown.signal.aborted && ctx.fiber.state === 2 && ctx.get('loader') !== undefined) {
   appReady.commit()
 }
