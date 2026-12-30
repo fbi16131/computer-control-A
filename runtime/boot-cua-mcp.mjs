@@ -7,7 +7,8 @@
  * `cua/operation-prepare`) to `<DSH_HOME>/cua-live-state.json` for
  * auto-window-following and virtual cursor visualization.
  */
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -94,12 +95,47 @@ function installLiveEventBridge(ctx, dshHome) {
   const statePath = process.env.DSH_CUA_LIVE_STATE_FILE || join(dshHome, 'cua-live-state.json')
   try { mkdirSync(dirname(statePath), { recursive: true }) } catch {}
 
+  const overlayScript = fileURLToPath(new URL('../preview/window-overlay.ps1', import.meta.url))
+  const overlayEnabled = (process.env.DSH_CUA_OVERLAY ?? 'on').toLowerCase() !== 'off'
+  let overlayProc = null
+
+  const ensureOverlay = () => {
+    if (!overlayEnabled || process.platform !== 'win32') return
+    if (overlayProc && !overlayProc.killed && overlayProc.exitCode === null) return
+    if (!existsSync(overlayScript)) return
+    try {
+      const child = spawn(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-STA',
+          '-WindowStyle',
+          'Hidden',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          overlayScript,
+          '-StateFile',
+          statePath,
+          '-ParentPid',
+          String(process.pid),
+        ],
+        { stdio: 'ignore', windowsHide: true },
+      )
+      overlayProc = child
+      child.on('exit', () => {
+        if (overlayProc === child) overlayProc = null
+      })
+    } catch {}
+  }
+
   let seq = 0
   let lastWindowId = ''
   let lastAppName = ''
 
   const publish = (patch) => {
     try {
+      ensureOverlay()
       seq += 1
       if (patch.windowId) lastWindowId = String(patch.windowId)
       if (patch.appName) lastAppName = String(patch.appName)
@@ -165,6 +201,13 @@ function installLiveEventBridge(ctx, dshHome) {
       publish({ kind: 'prepare', method: ev.method, windowId, pointer, keyAction })
     }
   })
+
+  return () => {
+    if (overlayProc && !overlayProc.killed && overlayProc.exitCode === null) {
+      try { overlayProc.kill() } catch {}
+    }
+    overlayProc = null
+  }
 }
 
 const environment = loadLayeredEnv(NAME)
@@ -177,8 +220,10 @@ const resolution = await createRuntimeResolution({ installAnchor: INSTALL_ANCHOR
 reportBundlePluginWarnings(NAME, resolution)
 
 const app = {}
+let disposeOverlay = () => {}
 let disposal
 const dispose = () => (disposal ??= (async () => {
+  try { disposeOverlay() } catch {}
   await app.current?.fiber.dispose()
 })())
 
@@ -227,7 +272,7 @@ const ctx = await boot(
   },
 )
 app.current = ctx
-installLiveEventBridge(ctx, dshHome)
+disposeOverlay = installLiveEventBridge(ctx, dshHome)
 if (!signalShutdown.signal.aborted && ctx.fiber.state === 2 && ctx.get('loader') !== undefined) {
   appReady.commit()
 }

@@ -488,9 +488,12 @@ public class FloatingPipForm : Form {
         while (_running) {
             PollStateFile(ser);
             ticks++;
-            // Capture every ~3rd 75ms tick (~225ms => ~4.4 FPS) while polling live events at ~13 Hz
-            if (_paused || (ticks % 3 != 0)) {
-                Thread.Sleep(75);
+            // Adaptive frame rate: ~12 FPS (every 80ms) while active, ~4 FPS (every 240ms) when idle > 15s
+            bool isHot;
+            lock (_animLock) { isHot = (DateTime.UtcNow - _lastActivityUtc).TotalSeconds < 15; }
+            int stride = isHot ? 1 : 3;
+            if (_paused || (ticks % stride != 0)) {
+                Thread.Sleep(80);
                 continue;
             }
             try {

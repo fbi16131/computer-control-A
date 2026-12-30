@@ -46,6 +46,7 @@ Copy-Item -Force (Join-Path $SourceDir "preview\.npmrc") (Join-Path $TargetDir "
 Copy-Item -Force (Join-Path $SourceDir "preview\build.mjs") (Join-Path $TargetDir "preview\build.mjs")
 Copy-Item -Force (Join-Path $SourceDir "preview\capture-worker.ps1") (Join-Path $TargetDir "preview\capture-worker.ps1")
 Copy-Item -Force (Join-Path $SourceDir "preview\floating-pip.ps1") (Join-Path $TargetDir "preview\floating-pip.ps1")
+Copy-Item -Force (Join-Path $SourceDir "preview\window-overlay.ps1") (Join-Path $TargetDir "preview\window-overlay.ps1")
 Copy-Item -Force (Join-Path $SourceDir "preview\server.mjs") (Join-Path $TargetDir "preview\server.mjs")
 Copy-Item -Force (Join-Path $SourceDir "preview\ui\app.ts") (Join-Path $TargetDir "preview\ui\app.ts")
 
