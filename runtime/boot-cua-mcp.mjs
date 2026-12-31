@@ -97,31 +97,31 @@ function installLiveEventBridge(ctx, dshHome) {
 
   const overlayScript = fileURLToPath(new URL('../preview/window-overlay.ps1', import.meta.url))
   const overlayEnabled = (process.env.DSH_CUA_OVERLAY ?? 'on').toLowerCase() !== 'off'
+  const focusGuardEnabled = (process.env.DSH_CUA_FOCUS_GUARD ?? 'on').toLowerCase() !== 'off'
   let overlayProc = null
 
   const ensureOverlay = () => {
-    if (!overlayEnabled || process.platform !== 'win32') return
+    if ((!overlayEnabled && !focusGuardEnabled) || process.platform !== 'win32') return
     if (overlayProc && !overlayProc.killed && overlayProc.exitCode === null) return
     if (!existsSync(overlayScript)) return
     try {
-      const child = spawn(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-STA',
-          '-WindowStyle',
-          'Hidden',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-File',
-          overlayScript,
-          '-StateFile',
-          statePath,
-          '-ParentPid',
-          String(process.pid),
-        ],
-        { stdio: 'ignore', windowsHide: true },
-      )
+      const psArgs = [
+        '-NoProfile',
+        '-STA',
+        '-WindowStyle',
+        'Hidden',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        overlayScript,
+        '-StateFile',
+        statePath,
+        '-ParentPid',
+        String(process.pid),
+      ]
+      if (!overlayEnabled) psArgs.push('-ShowOverlay', '0')
+      if (!focusGuardEnabled) psArgs.push('-FocusGuard', '0')
+      const child = spawn('powershell.exe', psArgs, { stdio: 'ignore', windowsHide: true })
       overlayProc = child
       child.on('exit', () => {
         if (overlayProc === child) overlayProc = null
@@ -146,6 +146,7 @@ function installLiveEventBridge(ctx, dshHome) {
         method: patch.method || '',
         appName: patch.appName || lastAppName || '',
         windowId: patch.windowId ? String(patch.windowId) : lastWindowId || '',
+        useSystemInput: Boolean(patch.useSystemInput),
         pointer: patch.pointer ?? null,
         keyAction: patch.keyAction ?? null,
       }
@@ -165,13 +166,14 @@ function installLiveEventBridge(ctx, dshHome) {
   ctx.on('cua/operation-submit', (ev) => {
     const windowId = ev?.target?.windowId ? String(ev.target.windowId) : ''
     const appName = ev?.target?.appName ? String(ev.target.appName) : ''
-    if (windowId) {
-      publish({ kind: 'submit', method: ev.method, appName, windowId })
+    const useSystemInput = Boolean(ev?.useSystemInput)
+    if (windowId || ev?.method) {
+      publish({ kind: 'submit', method: ev.method, appName, windowId, useSystemInput })
     }
     if (ev?.finished && typeof ev.finished.then === 'function') {
       ev.finished.then((res) => {
         if (res && res.windowId) {
-          publish({ kind: 'settle', method: ev.method, appName, windowId: String(res.windowId) })
+          publish({ kind: 'settle', method: ev.method, appName, windowId: String(res.windowId), useSystemInput })
         }
       }).catch(() => {})
     }
@@ -201,6 +203,9 @@ function installLiveEventBridge(ctx, dshHome) {
       publish({ kind: 'prepare', method: ev.method, windowId, pointer, keyAction })
     }
   })
+
+  // Pre-warm overlay + focus-guard silently at startup so EVENT_SYSTEM_FOREGROUND hook is live before the first click
+  ensureOverlay()
 
   return () => {
     if (overlayProc && !overlayProc.killed && overlayProc.exitCode === null) {

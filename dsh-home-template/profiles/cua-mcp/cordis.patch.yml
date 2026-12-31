@@ -10,10 +10,10 @@
     inputGap:
       show: off
       activate:
-        quietForMs: 500
+        quietForMs: 1500
         maxWaitMs: 4000
         events: keyboard
       useSystemInput:
-        quietForMs: 150
+        quietForMs: 800
         maxWaitMs: 5000
         events: keyboard

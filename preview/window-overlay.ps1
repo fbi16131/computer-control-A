@@ -1,6 +1,8 @@
 ﻿param(
     [string]$StateFile = "",
-    [int]$ParentPid = 0
+    [int]$ParentPid = 0,
+    [int]$ShowOverlay = 1,
+    [int]$FocusGuard = 1
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,6 +27,17 @@ public static class OverlayNative {
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
     [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
+    public delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
+    [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+    [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
@@ -35,13 +48,26 @@ public static class OverlayNative {
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
 
     public const uint GW_HWNDPREV = 3;
+    public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+    public const int VK_LBUTTON = 0x01;
+    public const int VK_RBUTTON = 0x02;
+    public const int VK_MBUTTON = 0x04;
+    public const int VK_MENU = 0x12;
+    public const int VK_LWIN = 0x5B;
+    public const int VK_RWIN = 0x5C;
+    public const int GWL_EXSTYLE = -20;
+    public const int WS_EX_TOPMOST = 0x00000008;
     public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_SHOWWINDOW = 0x0040;
     public const uint SWP_HIDEWINDOW = 0x0080;
     public const uint SWP_NOMOVE = 0x0002;
     public const uint SWP_NOSIZE = 0x0001;
+    public const uint SWP_NOZORDER = 0x0004;
     public const int ULW_ALPHA = 2;
     public const byte AC_SRC_OVER = 0;
     public const byte AC_SRC_ALPHA = 1;
@@ -55,6 +81,70 @@ public static class OverlayNative {
         public byte BlendFlags;
         public byte SourceConstantAlpha;
         public byte AlphaFormat;
+    }
+
+    public static bool IsCloaked(IntPtr hwnd) {
+        int cloaked = 0;
+        try {
+            if (DwmGetWindowAttribute(hwnd, 14, out cloaked, Marshal.SizeOf(typeof(int))) == 0) {
+                return cloaked != 0;
+            }
+        } catch { }
+        return false;
+    }
+
+    public static bool IsTopMost(IntPtr hwnd) {
+        return (GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    }
+
+    public static IntPtr FindNonTopMostInsertAfter(IntPtr targetHwnd, IntPtr selfHwnd) {
+        IntPtr cur = GetWindow(targetHwnd, GW_HWNDPREV);
+        while (cur != IntPtr.Zero) {
+            if (cur != selfHwnd && IsWindowVisible(cur) && !IsCloaked(cur) && !IsTopMost(cur)) {
+                return cur;
+            }
+            cur = GetWindow(cur, GW_HWNDPREV);
+        }
+        return IntPtr.Zero; // HWND_TOP of normal (non-topmost) band
+    }
+
+    public static bool IsCoveredByForeground(IntPtr targetHwnd, RECT targetRect) {
+        IntPtr fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == targetHwnd || !IsWindowVisible(fg) || IsIconic(fg)) return false;
+        RECT fgRect;
+        if (!GetVisibleBounds(fg, out fgRect)) return false;
+        long tw = Math.Max(1, targetRect.Right - targetRect.Left);
+        long th = Math.Max(1, targetRect.Bottom - targetRect.Top);
+        long ix1 = Math.Max(targetRect.Left, fgRect.Left);
+        long iy1 = Math.Max(targetRect.Top, fgRect.Top);
+        long ix2 = Math.Min(targetRect.Right, fgRect.Right);
+        long iy2 = Math.Min(targetRect.Bottom, fgRect.Bottom);
+        if (ix2 <= ix1 || iy2 <= iy1) return false;
+        long interArea = (ix2 - ix1) * (iy2 - iy1);
+        return interArea * 100 >= tw * th * 85;
+    }
+
+    public static bool RestoreForegroundSilently(IntPtr desiredFg, IntPtr hijacker) {
+        if (desiredFg == IntPtr.Zero || !IsWindow(desiredFg) || !IsWindowVisible(desiredFg) || IsIconic(desiredFg)) return false;
+        // 1. Immediately tuck the hijacker window strictly behind the user's active window
+        if (hijacker != IntPtr.Zero && hijacker != desiredFg && IsWindow(hijacker) && !IsTopMost(hijacker)) {
+            SetWindowPos(hijacker, desiredFg, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        // 2. Restore keyboard focus back to the user's active window via brief thread-input attach
+        uint dummy;
+        uint curTid = GetCurrentThreadId();
+        uint hiTid = hijacker != IntPtr.Zero ? GetWindowThreadProcessId(hijacker, out dummy) : 0;
+        uint fgTid = GetWindowThreadProcessId(desiredFg, out dummy);
+        bool attHi = false, attFg = false;
+        try {
+            if (hiTid != 0 && hiTid != curTid) attHi = AttachThreadInput(curTid, hiTid, true);
+            if (fgTid != 0 && fgTid != curTid && fgTid != hiTid) attFg = AttachThreadInput(curTid, fgTid, true);
+            BringWindowToTop(desiredFg);
+            return SetForegroundWindow(desiredFg);
+        } finally {
+            if (attFg) AttachThreadInput(curTid, fgTid, false);
+            if (attHi) AttachThreadInput(curTid, hiTid, false);
+        }
     }
 
     public static bool GetVisibleBounds(IntPtr hwnd, out RECT rect) {
@@ -71,13 +161,28 @@ public static class OverlayNative {
 public class CuaWindowOverlayForm : Form {
     private readonly string _stateFile;
     private readonly int _parentPid;
+    private readonly bool _showOverlay;
+    private readonly bool _focusGuard;
     private readonly JavaScriptSerializer _ser = new JavaScriptSerializer();
     private readonly System.Windows.Forms.Timer _tickTimer;
+
+    // Focus-guard state: prevents background CUA clicks (e.g. WeChat opening WeChatAppEx article windows)
+    // from popping on top and stealing keyboard focus while the user is typing in another app.
+    private readonly OverlayNative.WinEventDelegate _fgDelegate;
+    private IntPtr _fgHook = IntPtr.Zero;
+    private IntPtr _userFgHwnd = IntPtr.Zero;
+    private DateTime _lastUserSwitchUtc = DateTime.MinValue;
+    private DateTime _lastBgActionUtc = DateTime.MinValue;
+    private DateTime _allowFgUntilUtc = DateTime.MinValue;
+    private DateTime _lastRestoreUtc = DateTime.MinValue;
+    private bool _restoringFocus = false;
+    private int _restoreBurstCount = 0;
 
     private DateTime _lastWriteUtc = DateTime.MinValue;
     private long _lastSeq = -1;
     private IntPtr _targetHwnd = IntPtr.Zero;
     private string _targetWindowId = "";
+    private string _targetAppName = "";
     private DateTime _lastActivityUtc = DateTime.MinValue;
     private DateTime _borderExpireUtc = DateTime.MinValue;
     private DateTime _pillExpireUtc = DateTime.MinValue;
@@ -98,6 +203,12 @@ public class CuaWindowOverlayForm : Form {
     private int _lastX = 0, _lastY = 0, _lastW = 0, _lastH = 0;
     private int _parentCheckCounter = 0;
 
+    public void EnsureCreatedHidden() {
+        if (!this.IsHandleCreated) {
+            this.CreateHandle();
+        }
+    }
+
     protected override bool ShowWithoutActivation { get { return true; } }
 
     protected override CreateParams CreateParams {
@@ -109,9 +220,12 @@ public class CuaWindowOverlayForm : Form {
         }
     }
 
-    public CuaWindowOverlayForm(string stateFile, int parentPid) {
+    public CuaWindowOverlayForm(string stateFile, int parentPid, bool showOverlay, bool focusGuard) {
         _stateFile = stateFile ?? "";
         _parentPid = parentPid;
+        _showOverlay = showOverlay;
+        _focusGuard = focusGuard;
+        _fgDelegate = new OverlayNative.WinEventDelegate(OnForegroundChanged);
 
         this.FormBorderStyle = FormBorderStyle.None;
         this.ShowInTaskbar = false;
@@ -119,10 +233,86 @@ public class CuaWindowOverlayForm : Form {
         this.Location = new Point(-32000, -32000);
         this.Size = new Size(1, 1);
 
+        _userFgHwnd = OverlayNative.GetForegroundWindow();
+        // Prime GetAsyncKeyState "pressed since last call" bits
+        SampleUserSwitchInputs();
+
+        if (_focusGuard) {
+            _fgHook = OverlayNative.SetWinEventHook(
+                OverlayNative.EVENT_SYSTEM_FOREGROUND,
+                OverlayNative.EVENT_SYSTEM_FOREGROUND,
+                IntPtr.Zero,
+                _fgDelegate,
+                0, 0,
+                OverlayNative.WINEVENT_OUTOFCONTEXT | OverlayNative.WINEVENT_SKIPOWNPROCESS
+            );
+        }
+
+        this.FormClosed += (s, e) => {
+            if (_fgHook != IntPtr.Zero) {
+                OverlayNative.UnhookWinEvent(_fgHook);
+                _fgHook = IntPtr.Zero;
+            }
+        };
+
         _tickTimer = new System.Windows.Forms.Timer();
         _tickTimer.Interval = 33; // ~30 FPS smooth animations
         _tickTimer.Tick += OnTick;
         _tickTimer.Start();
+    }
+
+    private bool SampleUserSwitchInputs() {
+        int[] keys = new int[] {
+            OverlayNative.VK_LBUTTON, OverlayNative.VK_RBUTTON, OverlayNative.VK_MBUTTON,
+            OverlayNative.VK_MENU, OverlayNative.VK_LWIN, OverlayNative.VK_RWIN
+        };
+        bool triggered = false;
+        foreach (int vk in keys) {
+            short st = OverlayNative.GetAsyncKeyState(vk);
+            if ((st & 0x8001) != 0) triggered = true;
+        }
+        if (triggered) _lastUserSwitchUtc = DateTime.UtcNow;
+        return triggered;
+    }
+
+    private bool IsUserSwitchingNow(DateTime now) {
+        if (SampleUserSwitchInputs()) return true;
+        return (now - _lastUserSwitchUtc).TotalMilliseconds < 650;
+    }
+
+    private void OnForegroundChanged(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime) {
+        if (!_focusGuard || _restoringFocus || hwnd == IntPtr.Zero || hwnd == this.Handle) return;
+        DateTime now = DateTime.UtcNow;
+
+        // Pull latest state file without overwriting _userFgHwnd with the newly-popped hijacker window
+        PollState(true);
+
+        // If user clicked / pressed Alt / pressed Win, or CUA explicitly requested foreground (activate/show/useSystemInput), accept the switch!
+        bool inBgWindow = (now - _lastBgActionUtc).TotalMilliseconds <= 3200;
+        bool explicitFgAllowed = now <= _allowFgUntilUtc;
+
+        if (!inBgWindow || explicitFgAllowed || IsUserSwitchingNow(now)) {
+            _userFgHwnd = hwnd;
+            _restoreBurstCount = 0;
+            return;
+        }
+
+        // Background CUA action just ran, user did NOT click/Alt-Tab, and another window tried to steal focus!
+        if (_userFgHwnd != IntPtr.Zero && _userFgHwnd != hwnd &&
+            OverlayNative.IsWindow(_userFgHwnd) && OverlayNative.IsWindowVisible(_userFgHwnd) && !OverlayNative.IsIconic(_userFgHwnd)) {
+            if ((now - _lastRestoreUtc).TotalMilliseconds >= 80 && _restoreBurstCount < 6) {
+                _restoringFocus = true;
+                try {
+                    _lastRestoreUtc = now;
+                    _restoreBurstCount++;
+                    OverlayNative.RestoreForegroundSilently(_userFgHwnd, hwnd);
+                } finally {
+                    _restoringFocus = false;
+                }
+                return;
+            }
+        }
+        _userFgHwnd = hwnd;
     }
 
     private bool IsParentAlive() {
@@ -136,7 +326,7 @@ public class CuaWindowOverlayForm : Form {
         }
     }
 
-    private void PollState() {
+    private void PollState(bool fromFgEvent = false) {
         if (string.IsNullOrWhiteSpace(_stateFile)) return;
         try {
             if (!File.Exists(_stateFile)) return;
@@ -177,7 +367,26 @@ public class CuaWindowOverlayForm : Form {
             _borderExpireUtc = now.AddSeconds(25);
             _pillExpireUtc = now.AddSeconds(10);
 
+            string appName = obj.ContainsKey("appName") && obj["appName"] != null ? Convert.ToString(obj["appName"]) : "";
+            if (!string.IsNullOrWhiteSpace(appName)) _targetAppName = appName;
+
             string method = obj.ContainsKey("method") && obj["method"] != null ? Convert.ToString(obj["method"]) : "";
+            bool useSys = obj.ContainsKey("useSystemInput") && obj["useSystemInput"] != null && Convert.ToBoolean(obj["useSystemInput"]);
+            if (useSys || method == "activate" || method == "show" || method == "launchApp") {
+                _allowFgUntilUtc = now.AddSeconds(5);
+            } else if (method == "click" || method == "invoke" || method == "performAction" ||
+                       method == "pressKey" || method == "sendKeyEvent" || method == "drag" ||
+                       method == "mouseMove" || method == "toggleMouse") {
+                // Only snapshot _userFgHwnd outside an active foreground-hijack callback and outside an existing burst
+                if (!fromFgEvent && (now - _lastBgActionUtc).TotalMilliseconds > 3200) {
+                    IntPtr curFg = OverlayNative.GetForegroundWindow();
+                    if (curFg != IntPtr.Zero && curFg != this.Handle && curFg != _targetHwnd) {
+                        _userFgHwnd = curFg;
+                    }
+                }
+                _lastBgActionUtc = now;
+                _restoreBurstCount = 0;
+            }
             if (obj.ContainsKey("pointer") && obj["pointer"] is Dictionary<string, object>) {
                 var ptr = (Dictionary<string, object>)obj["pointer"];
                 float px = Convert.ToSingle(ptr["x"]);
@@ -227,7 +436,7 @@ public class CuaWindowOverlayForm : Form {
     private void HideOverlay() {
         if (_isShown && this.IsHandleCreated) {
             OverlayNative.SetWindowPos(this.Handle, IntPtr.Zero, 0, 0, 0, 0,
-                OverlayNative.SWP_HIDEWINDOW | OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE);
+                OverlayNative.SWP_HIDEWINDOW | OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOZORDER);
             _isShown = false;
         }
     }
@@ -243,9 +452,21 @@ public class CuaWindowOverlayForm : Form {
             }
         }
 
-        PollState();
+        SampleUserSwitchInputs();
+        PollState(false);
 
         DateTime now = DateTime.UtcNow;
+        if (_focusGuard && !_restoringFocus && (now - _lastBgActionUtc).TotalMilliseconds > 3200) {
+            IntPtr fgNow = OverlayNative.GetForegroundWindow();
+            if (fgNow != IntPtr.Zero && fgNow != this.Handle) {
+                _userFgHwnd = fgNow;
+            }
+        }
+
+        if (!_showOverlay) {
+            HideOverlay();
+            return;
+        }
         if (_targetHwnd == IntPtr.Zero || now > _borderExpireUtc ||
             !OverlayNative.IsWindow(_targetHwnd) ||
             !OverlayNative.IsWindowVisible(_targetHwnd) ||
@@ -256,6 +477,11 @@ public class CuaWindowOverlayForm : Form {
 
         OverlayNative.RECT visRect;
         if (!OverlayNative.GetVisibleBounds(_targetHwnd, out visRect)) {
+            HideOverlay();
+            return;
+        }
+
+        if (OverlayNative.IsCoveredByForeground(_targetHwnd, visRect)) {
             HideOverlay();
             return;
         }
@@ -442,17 +668,28 @@ public class CuaWindowOverlayForm : Form {
             }
         }
 
-        // Position overlay directly ABOVE target window in Z-order (never covers windows above target!)
-        IntPtr prevHwnd = OverlayNative.GetWindow(_targetHwnd, OverlayNative.GW_HWNDPREV);
-        if (prevHwnd == this.Handle) prevHwnd = OverlayNative.GetWindow(this.Handle, OverlayNative.GW_HWNDPREV);
-        IntPtr insertAfter = (prevHwnd == IntPtr.Zero) ? IntPtr.Zero : prevHwnd; // HWND_TOP = 0 if target is topmost
-        uint flags = OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE;
-        if (!_isShown) {
-            flags |= OverlayNative.SWP_SHOWWINDOW;
-            _isShown = true;
+        // Position overlay directly ABOVE target window in Z-order, strictly skipping TopMost/cloaked windows
+        // so it NEVER jumps above foreground apps (like Antigravity), and avoid redundant 30Hz SetWindowPos calls.
+        bool zOrderCorrect = _isShown && (OverlayNative.GetWindow(_targetHwnd, OverlayNative.GW_HWNDPREV) == this.Handle);
+        if (!zOrderCorrect) {
+            IntPtr insertAfter = OverlayNative.FindNonTopMostInsertAfter(_targetHwnd, this.Handle);
+            uint flags = OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE;
+            if (!_isShown) {
+                flags |= OverlayNative.SWP_SHOWWINDOW;
+                _isShown = true;
+            }
+            OverlayNative.SetWindowPos(this.Handle, insertAfter, x, y, w, h, flags);
         }
-        OverlayNative.SetWindowPos(this.Handle, insertAfter, x, y, w, h, flags);
         _lastX = x; _lastY = y; _lastW = w; _lastH = h;
+    }
+}
+
+public class CuaOverlayAppContext : ApplicationContext {
+    private readonly CuaWindowOverlayForm _form;
+    public CuaOverlayAppContext(string stateFile, int parentPid, bool showOverlay, bool focusGuard) {
+        _form = new CuaWindowOverlayForm(stateFile, parentPid, showOverlay, focusGuard);
+        _form.FormClosed += (s, e) => this.ExitThread();
+        _form.EnsureCreatedHidden();
     }
 }
 "@
@@ -460,5 +697,5 @@ public class CuaWindowOverlayForm : Form {
 try { [OverlayNative]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null } catch { }
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$form = New-Object CuaWindowOverlayForm($StateFile, $ParentPid)
-[System.Windows.Forms.Application]::Run($form)
+$ctx = New-Object CuaOverlayAppContext($StateFile, $ParentPid, ($ShowOverlay -ne 0), ($FocusGuard -ne 0))
+[System.Windows.Forms.Application]::Run($ctx)
